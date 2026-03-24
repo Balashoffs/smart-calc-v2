@@ -1,12 +1,23 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.api import auth, specs, ollama, settings as settings_router
 
-app = FastAPI(title="SmartCalc v2")
+from app.api import auth, specs, ollama, settings as settings_router
+from app.config import settings
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings.upload_dir.mkdir(exist_ok=True)
+    yield
+
+
+app = FastAPI(title="SmartCalc v2", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

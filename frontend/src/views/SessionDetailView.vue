@@ -1,49 +1,86 @@
 <template>
-  <div>
-    <p v-if="stageError" class="error">{{ stageError }}</p>
+  <v-container>
+    <v-alert v-if="stageError" type="error" density="compact" class="mb-4">
+      {{ stageError }}
+    </v-alert>
+
     <ConfirmDialog
-      :open="confirmOpen"
-      message="Re-running this stage will delete all changes made in subsequent steps. Continue?"
+      v-model:open="confirmOpen"
+      message="Повторный запуск удалит все изменения в последующих шагах. Продолжить?"
       @confirm="doRerun"
-      @cancel="confirmOpen = false"
     />
 
-    <!-- Step 1 -->
-    <div v-if="currentStep === 1">
-      <h2>Шаг 1 — Исходный Markdown</h2>
-      <MdViewer v-if="rawMd" :content="rawMd" />
-      <button @click="downloadMdFile" :disabled="!rawMd">Скачать MD</button>
-      <button @click="goToStep(2)" :disabled="completedStep < 1">Далее →</button>
-    </div>
+    <v-stepper v-model="currentStep" alt-labels>
+      <v-stepper-header>
+        <v-stepper-item :value="1" title="xlsx → MD" :complete="completedUpTo >= 1" :editable="false" />
+        <v-divider />
+        <v-stepper-item :value="2" title="Очистка" :complete="completedUpTo >= 2" :editable="false" />
+        <v-divider />
+        <v-stepper-item :value="3" title="Нормализация ГОСТ" :complete="completedUpTo >= 3" :editable="false" />
+      </v-stepper-header>
 
-    <!-- Step 2 -->
-    <div v-else-if="currentStep === 2">
-      <h2>Шаг 2 — Очищенный Markdown</h2>
-      <p v-if="noTableFound" class="warning">
-        Таблица спецификации не найдена автоматически. Отредактируйте MD вручную.
-      </p>
-      <MdViewer v-if="cleanMd && !editing" :content="cleanMd" />
-      <MdEditor v-if="editing || noTableFound" :modelValue="cleanMd" @save="saveEdited" />
-      <div>
-        <button @click="editing = !editing">{{ editing ? 'Отмена' : 'Редактировать' }}</button>
-        <button @click="downloadMdFile" :disabled="!rawMd && !cleanMd">Скачать MD</button>
-        <button @click="goToStep(1)">← Назад (Шаг 1)</button>
-        <button @click="goToStep(3)" :disabled="completedStep < 2">Далее →</button>
-      </div>
-    </div>
+      <v-stepper-window>
+        <!-- Step 1 -->
+        <v-stepper-window-item :value="1">
+          <v-card flat>
+            <v-card-text>
+              <MdViewer v-if="rawMd" :content="rawMd" />
+              <v-alert v-else type="info" density="compact">Запустите этап для получения Markdown.</v-alert>
+            </v-card-text>
+            <v-card-actions>
+              <v-btn prepend-icon="mdi-download" variant="outlined" :disabled="!rawMd" @click="downloadMdFile">
+                Скачать MD
+              </v-btn>
+              <v-spacer />
+              <v-btn color="primary" :loading="running" @click="goToStep(2)">
+                Далее
+              </v-btn>
+            </v-card-actions>
+          </v-card>
+        </v-stepper-window-item>
 
-    <!-- Step 3 -->
-    <div v-else-if="currentStep === 3">
-      <h2>Шаг 3 — Нормализованная спецификация</h2>
-      <p v-if="session?.error_message" class="warning">{{ session.error_message }}</p>
-      <SpecRowsTable :sessionId="sessionId" />
-      <div>
-        <button @click="downloadMdFile">Скачать MD</button>
-        <button @click="goToStep(2)">← Назад (Шаг 2)</button>
-        <button @click="handleFinish">Завершить</button>
-      </div>
-    </div>
-  </div>
+        <!-- Step 2 -->
+        <v-stepper-window-item :value="2">
+          <v-card flat>
+            <v-card-text>
+              <v-alert v-if="noTableFound" type="warning" density="compact" class="mb-3">
+                Таблица спецификации не найдена автоматически. Отредактируйте MD вручную.
+              </v-alert>
+              <MdEditor :modelValue="cleanMd" @save="saveEdited" @update:modelValue="cleanMd = $event" />
+            </v-card-text>
+            <v-card-actions>
+              <v-btn prepend-icon="mdi-download" variant="outlined" :disabled="!rawMd && !cleanMd" @click="downloadMdFile">
+                Скачать MD
+              </v-btn>
+              <v-spacer />
+              <v-btn variant="outlined" @click="goToStep(1)">Назад</v-btn>
+              <v-btn color="primary" :loading="running" @click="goToStep(3)">Далее</v-btn>
+            </v-card-actions>
+          </v-card>
+        </v-stepper-window-item>
+
+        <!-- Step 3 -->
+        <v-stepper-window-item :value="3">
+          <v-card flat>
+            <v-card-text>
+              <v-alert v-if="session?.error_message" type="warning" density="compact" class="mb-3">
+                {{ session.error_message }}
+              </v-alert>
+              <SpecRowsTable :sessionId="sessionId" />
+            </v-card-text>
+            <v-card-actions>
+              <v-btn prepend-icon="mdi-download" variant="outlined" @click="downloadMdFile">
+                Скачать MD
+              </v-btn>
+              <v-spacer />
+              <v-btn variant="outlined" @click="goToStep(2)">Назад</v-btn>
+              <v-btn color="primary" @click="handleFinish">Завершить</v-btn>
+            </v-card-actions>
+          </v-card>
+        </v-stepper-window-item>
+      </v-stepper-window>
+    </v-stepper>
+  </v-container>
 </template>
 
 <script setup lang="ts">
@@ -64,30 +101,30 @@ const session = ref<any>(null)
 const rawMd = ref('')
 const cleanMd = ref('')
 const currentStep = ref(1)
-const editing = ref(false)
 const noTableFound = ref(false)
 const confirmOpen = ref(false)
 const stageError = ref('')
+const running = ref(false)
 let pendingStep = 1
 
-const completedStep = computed(() => {
+const completedUpTo = computed(() => {
   const statusMap: Record<string, number> = { stage1: 1, stage2: 2, stage3: 3, done: 3 }
   return statusMap[session.value?.status] ?? 0
 })
 
 onMounted(async () => {
   await loadSession()
-  if (completedStep.value >= 1) currentStep.value = completedStep.value
+  if (completedUpTo.value >= 1) currentStep.value = completedUpTo.value
 })
 
 async function loadSession() {
   const resp = await client.get(`/specs/sessions/${sessionId}`)
   session.value = resp.data
-  if (completedStep.value >= 1) {
+  if (completedUpTo.value >= 1) {
     const raw = await client.get(`/specs/sessions/${sessionId}/md/raw`)
     rawMd.value = raw.data.content
   }
-  if (completedStep.value >= 2) {
+  if (completedUpTo.value >= 2) {
     const clean = await client.get(`/specs/sessions/${sessionId}/md/clean`)
     cleanMd.value = clean.data.content
     noTableFound.value = !cleanMd.value
@@ -95,22 +132,26 @@ async function loadSession() {
 }
 
 async function goToStep(step: number) {
-  if (step < currentStep.value && step <= completedStep.value) {
+  if (step < currentStep.value && step <= completedUpTo.value) {
     pendingStep = step
     confirmOpen.value = true
     return
   }
-  if (step > completedStep.value) {
-    // Run the stage
+  if (step > completedUpTo.value) {
     stageError.value = ''
-    const result = await api.runStage(sessionId, step)
-    await loadSession()
-    if (result.status === `stage${step}`) {
-      currentStep.value = step
-    } else {
-      stageError.value = result.status === 'error'
-        ? (session.value?.error_message || 'Ошибка при выполнении этапа')
-        : 'Этап не завершён — проверьте данные предыдущего шага'
+    running.value = true
+    try {
+      const result = await api.runStage(sessionId, step)
+      await loadSession()
+      if (result.status === `stage${step}`) {
+        currentStep.value = step
+      } else {
+        stageError.value = result.status === 'error'
+          ? (session.value?.error_message || 'Ошибка при выполнении этапа')
+          : 'Этап не завершён — проверьте данные предыдущего шага'
+      }
+    } finally {
+      running.value = false
     }
   } else {
     currentStep.value = step
@@ -118,17 +159,19 @@ async function goToStep(step: number) {
 }
 
 async function doRerun() {
-  confirmOpen.value = false
-  await api.rerun(sessionId, pendingStep)
-  await loadSession()
-  currentStep.value = pendingStep
+  try {
+    await api.rerun(sessionId, pendingStep)
+    await loadSession()
+    currentStep.value = pendingStep
+  } catch {
+    stageError.value = 'Ошибка при повторном запуске этапа'
+  }
 }
 
 async function saveEdited(content: string) {
   await api.saveCleanMd(sessionId, content)
   cleanMd.value = content
   noTableFound.value = false
-  editing.value = false
   await loadSession()
 }
 

@@ -2,18 +2,24 @@ import os
 
 # Must be set before any app imports to satisfy the jwt_secret validator in config.py
 os.environ.setdefault("JWT_SECRET", "test-secret-not-for-production")
+os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 
 import pytest
 import bcrypt
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 from app.main import app
 from app.database import Base, get_db
 from app import models
 
-TEST_DB = "postgresql://postgres:postgres@localhost:5432/smart_calc_test"
-engine = create_engine(TEST_DB)
+TEST_DB = "sqlite:///:memory:"
+engine = create_engine(
+    TEST_DB,
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
 TestingSessionLocal = sessionmaker(bind=engine)
 
 

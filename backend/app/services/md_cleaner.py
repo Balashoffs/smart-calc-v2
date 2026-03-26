@@ -57,7 +57,14 @@ def _is_spec_table(table: dict) -> bool:
 
 
 def _cell_is_empty(cell: str) -> bool:
-    return cell in ("", "NaN", "nan", "None")
+    c = cell.strip()
+    if c in ("", "-", "\u2014", "NaN", "nan", "Nan", "None"):
+        return True
+    if re.match(r"^-+$", c):  # "---", "----" separator artifacts
+        return True
+    if c.lower().startswith("unnamed"):  # "Unnamed: 3", "Unnamed: 0_level_1"
+        return True
+    return False
 
 
 def _row_is_all_empty_except_one(row: list[str]) -> bool:
@@ -84,11 +91,16 @@ def _row_is_section_marker(row: list[str]) -> bool:
     return 1 <= len(non_empty) <= 3 and not _row_has_unit_and_qty(row)
 
 
+def _sanitize_cells(row: list[str]) -> list[str]:
+    """Replace junk cell values with empty string, preserving column count."""
+    return ["" if _cell_is_empty(c) else c for c in row]
+
+
 def _build_clean_md(table: dict) -> str:
     lines = []
     if table["heading"]:
         lines.append(f"## {table['heading']}")
-    header = table["header"]
+    header = _sanitize_cells(table["header"])
     lines.append("| " + " | ".join(header) + " |")
     lines.append("| " + " | ".join(["---"] * len(header)) + " |")
     for row in table["rows"]:
@@ -98,7 +110,7 @@ def _build_clean_md(table: dict) -> str:
             continue
         # Keep only valid data rows (name+unit+qty) and section markers
         if _row_has_unit_and_qty(row) or _row_is_section_marker(row):
-            lines.append("| " + " | ".join(row) + " |")
+            lines.append("| " + " | ".join(_sanitize_cells(row)) + " |")
     return "\n".join(lines)
 
 

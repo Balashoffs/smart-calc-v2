@@ -5,11 +5,19 @@ const client = axios.create({
   withCredentials: true,
 })
 
-// Store token in memory
-let accessToken: string | null = null
+const TOKEN_KEY = 'auth_token'
 
-export function setToken(token: string) { accessToken = token }
-export function clearToken() { accessToken = null }
+// Load persisted token on startup
+let accessToken: string | null = localStorage.getItem(TOKEN_KEY)
+
+export function setToken(token: string) {
+  accessToken = token
+  localStorage.setItem(TOKEN_KEY, token)
+}
+export function clearToken() {
+  accessToken = null
+  localStorage.removeItem(TOKEN_KEY)
+}
 
 client.interceptors.request.use((config) => {
   if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`

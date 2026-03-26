@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql://postgres:postgres@localhost:5432/smart_calc"
     jwt_secret: str = _PLACEHOLDER
     jwt_algorithm: str = "HS256"
-    access_token_expire_minutes: int = 15
+    access_token_expire_minutes: int = 10080  # 7 days; override via .env
     refresh_token_expire_days: int = 7
     upload_dir: Path = Path("uploads")
     cors_origins: list[str] = ["http://localhost:5173"]

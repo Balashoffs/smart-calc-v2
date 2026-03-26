@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from fastapi.responses import Response
 from urllib.parse import quote
+import io
+import openpyxl
 from sqlalchemy.orm import Session
 from pathlib import Path
 from app.database import get_db
@@ -92,6 +94,32 @@ def list_sessions(
         {"id": s.id, "filename": s.filename, "status": s.status, "created_at": s.created_at}
         for s in sessions
     ]
+
+
+@router.delete("/sessions/{session_id}", status_code=200)
+def delete_session(
+    session_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    session = _get_session(session_id, current_user, db)
+    # Delete uploaded file and folder
+    try:
+        file_path = Path(session.file_path)
+        file_path.unlink(missing_ok=True)
+        upload_dir = file_path.parent
+        if upload_dir.exists() and not any(upload_dir.iterdir()):
+            upload_dir.rmdir()
+    except OSError:
+        pass
+    db.query(models.SpecRow).filter(models.SpecRow.session_id == session_id).delete()
+    if session.md_clean:
+        db.delete(session.md_clean)
+    if session.md_raw:
+        db.delete(session.md_raw)
+    db.delete(session)
+    db.commit()
+    return {"status": "deleted"}
 
 
 @router.get("/sessions/{session_id}/md/raw")
@@ -375,6 +403,44 @@ def download_md(
     return Response(
         content=content,
         media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{encoded}"},
+    )
+
+
+@router.get("/sessions/{session_id}/download/xlsx")
+def download_xlsx(
+    session_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    session = _get_session(session_id, current_user, db)
+    rows = (
+        db.query(models.SpecRow)
+        .filter(models.SpecRow.session_id == session.id)
+        .order_by(models.SpecRow.pos)
+        .all()
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="No normalized rows available")
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Спецификация"
+    headers = ["№", "Наименование", "Тип/марка", "Артикул", "Производитель", "Ед.", "Кол.", "Раздел"]
+    ws.append(headers)
+    for r in rows:
+        ws.append([r.pos, r.name, r.type_mark, r.article, r.manufacturer, r.unit, r.qty, r.section])
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+
+    base = (session.filename or f"session_{session_id}").rsplit(".", 1)[0]
+    filename = base + "_spec.xlsx"
+    encoded = quote(filename, safe="")
+    return Response(
+        content=buf.read(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f"attachment; filename*=UTF-8''{encoded}"},
     )
 

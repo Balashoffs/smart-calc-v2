@@ -42,6 +42,14 @@ export async function finishSession(sessionId: number) {
   return (await client.post(`/specs/sessions/${sessionId}/finish`)).data
 }
 
+export async function deleteSession(sessionId: number) {
+  await client.delete(`/specs/sessions/${sessionId}`)
+}
+
 export async function downloadMd(sessionId: number) {
   return client.get(`/specs/sessions/${sessionId}/download/md`, { responseType: 'blob' })
+}
+
+export async function downloadXlsx(sessionId: number) {
+  return client.get(`/specs/sessions/${sessionId}/download/xlsx`, { responseType: 'blob' })
 }

@@ -47,6 +47,10 @@
                 Таблица спецификации не найдена автоматически. Отредактируйте MD вручную.
               </v-alert>
               <MdEditor :modelValue="cleanMd" @save="saveEdited" @update:modelValue="cleanMd = $event" />
+              <div v-if="cleanMd" class="mt-4">
+                <div class="text-caption text-medium-emphasis mb-1">Предпросмотр</div>
+                <MdViewer :content="cleanMd" />
+              </div>
             </v-card-text>
             <v-card-actions>
               <v-btn prepend-icon="mdi-download" variant="outlined" :disabled="!rawMd && !cleanMd" @click="downloadMdFile">
@@ -72,6 +76,9 @@
               <v-btn prepend-icon="mdi-download" variant="outlined" @click="downloadMdFile">
                 Скачать MD
               </v-btn>
+              <v-btn prepend-icon="mdi-microsoft-excel" variant="outlined" color="success" @click="downloadXlsxFile">
+                Скачать XLSX
+              </v-btn>
               <v-spacer />
               <v-btn variant="outlined" @click="goToStep(2)">Назад</v-btn>
               <v-btn color="primary" @click="handleFinish">Завершить</v-btn>
@@ -91,6 +98,7 @@ import MdEditor from '@/components/MdEditor.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import SpecRowsTable from '@/components/SpecRowsTable.vue'
 import * as api from '@/api/sessions'
+import { downloadXlsx } from '@/api/sessions'
 import client from '@/api/client'
 
 const route = useRoute()
@@ -185,6 +193,19 @@ async function downloadMdFile() {
     a.click()
   } catch {
     stageError.value = 'Нет MD-контента для скачивания'
+  }
+}
+
+async function downloadXlsxFile() {
+  try {
+    const resp = await downloadXlsx(sessionId)
+    const url = URL.createObjectURL(resp.data)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `spec_${sessionId}.xlsx`
+    a.click()
+  } catch {
+    stageError.value = 'Нет данных для скачивания'
   }
 }
 

@@ -53,7 +53,7 @@ import { useRouter } from 'vue-router'
 import { getSessions, uploadSpec } from '@/api/sessions'
 
 const sessions = ref<any[]>([])
-const file = ref<File[]>([])
+const file = ref<File | null>(null)
 const uploading = ref(false)
 const loading = ref(false)
 const uploadError = ref('')
@@ -81,14 +81,17 @@ function statusColor(status: string): string {
 onMounted(async () => {
   loading.value = true
   try {
-    sessions.value = await getSessions()
+    const data = await getSessions()
+    sessions.value = data.sort(
+      (a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    )
   } finally {
     loading.value = false
   }
 })
 
 async function handleUpload() {
-  const chosen = file.value[0]
+  const chosen = file.value
   if (!chosen) return
   uploading.value = true
   uploadError.value = ''

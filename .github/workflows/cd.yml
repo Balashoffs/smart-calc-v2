@@ -29,14 +29,14 @@ jobs:
         with:
           context: ./backend
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/smart-calc-v2-backend:latest
+          tags: ghcr.io/balashoff/smart-calc-v2-backend:latest
 
       - name: Build and push frontend
         uses: docker/build-push-action@v6
         with:
           context: ./frontend
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/smart-calc-v2-frontend:latest
+          tags: ghcr.io/balashoff/smart-calc-v2-frontend:latest
 
   deploy:
     needs: build-and-push
